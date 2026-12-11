@@ -261,35 +261,6 @@ asyncio.run(main())
 
 ---
 
-## CI and GitHub Code Scanning (SARIF)
-
-`lookup`, `zone`, `analysis task` and `dfi threats` export SARIF 2.1.0, so verdicts can be
-uploaded to GitHub Code Scanning:
-
-```yaml
-- name: Check indicators with Kaspersky TIP
-  env:
-    KL_TIP: ${{ secrets.KL_TIP }}
-  run: |
-    pip install kltip
-    kltip zone hash -i hashes.txt -f sarif -o tip.sarif
-
-- name: Upload SARIF to GitHub Code Scanning
-  uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: tip.sarif
-```
-
-### Development Checks
-
-```bash
-python3.15 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-ruff check . && black --check . && mypy && vulture && bandit -c pyproject.toml -r src && pip-audit --skip-editable && pytest
-```
-
----
-
 ## Requirements
 
 - Python 3.15+
