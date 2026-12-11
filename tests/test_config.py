@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -141,5 +142,5 @@ def test_without_a_home_directory_the_config_file_is_treated_as_absent(
 
     monkeypatch.setattr(Path, "home", staticmethod(no_home))
     assert load_credentials("token-value").api_key == "token-value"
-    with pytest.raises(ConfigError, match=r"~/\.kltip\.toml"):
+    with pytest.raises(ConfigError, match=re.escape(str(Path("~") / ".kltip.toml"))):
         load_credentials()

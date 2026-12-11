@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import errno
 import functools
 import io
 import json
@@ -607,6 +608,55 @@ def test_a_closed_pipe_redirects_stdout_and_exits_once(
     assert run_cli(recorder, "account", "licenses") == 1
     os.write(write, b"x")  # stdout now points at devnull: the shutdown flush cannot fail again
     stream.close()
+
+
+class _FlushFailsOnce(io.TextIOWrapper):
+    """A stdout whose first flush fails with ``error``, as a broken pipe does on Windows."""
+
+    error: OSError | None = None
+
+    def flush(self) -> None:
+        error, self.error = self.error, None
+        if error is not None:
+            raise error
+        super().flush()
+
+
+def _failing_stdout(monkeypatch: pytest.MonkeyPatch, code: int) -> _FlushFailsOnce:
+    read, write = os.pipe()
+    os.close(read)
+    stream = _FlushFailsOnce(io.BufferedWriter(io.FileIO(write, "w")))
+    stream.error = OSError(code, os.strerror(code))
+    monkeypatch.setattr("sys.stdout", stream)
+    return stream
+
+
+def _silence(stream: _FlushFailsOnce) -> None:
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, stream.fileno())
+    os.close(devnull)
+    stream.close()
+
+
+def test_einval_on_windows_is_a_closed_pipe(
+    recorder: Recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kltip.cli.output._WINDOWS", True)
+    stream = _failing_stdout(monkeypatch, errno.EINVAL)
+    assert run_cli(recorder, "account", "licenses") == 1
+    os.write(stream.fileno(), b"x")  # redirected to devnull
+    stream.close()
+
+
+def test_other_stdout_errors_are_reported_without_redirecting(
+    recorder: Recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kltip.cli.output._WINDOWS", False)
+    stream = _failing_stdout(monkeypatch, errno.EINVAL)
+    assert run_cli(recorder, "account", "licenses") == 1
+    with pytest.raises(BrokenPipeError):
+        os.write(stream.fileno(), b"x")  # still the closed pipe
+    _silence(stream)
 
 
 def test_an_output_parent_that_is_a_file_is_named_correctly(

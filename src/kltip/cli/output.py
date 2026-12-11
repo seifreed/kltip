@@ -1,6 +1,7 @@
 """Rendering of command results (JSON, TOON, SARIF) and writing them to stdout or files."""
 
 import codecs
+import errno
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from kltip.reports import iter_artifacts
 from kltip.sarif import to_sarif
 
 _log = get_logger("cli")
+_WINDOWS = sys.platform == "win32"
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,13 +110,20 @@ def write_output(data: bytes | None, output: Path | None) -> None:
         raise UsageError("the response is binary; use -o FILE to save it")
     try:
         _write_stdout(stdout, data)
-    except BrokenPipeError:
+    except OSError as exc:
+        if not _reader_gone(exc):
+            raise
         # The reader went away (e.g. `| head`): point stdout at devnull so the interpreter's
         # final flush does not fail again, then report the error once.
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, stdout.fileno())
         os.close(devnull)
         raise
+
+
+def _reader_gone(exc: OSError) -> bool:
+    """A pipe without a reader raises BrokenPipeError on POSIX but EINVAL on Windows."""
+    return isinstance(exc, BrokenPipeError) or (_WINDOWS and exc.errno == errno.EINVAL)
 
 
 def _write_stdout(stdout: TextIO, data: bytes) -> None:
