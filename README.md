@@ -42,7 +42,6 @@ TOON or SARIF 2.1.0.
 | **SARIF 2.1.0** | Verdicts from lookups, Sandbox tasks and DFI threats for Code Scanning or SIEM |
 | **TOON output** | Compact, LLM-friendly [Token-Oriented Object Notation](https://github.com/toon-format/spec) |
 | **Flexible auth** | API token or TLS client certificate, from arguments, environment or `~/.kltip.toml` |
-| **Safe logging** | Structured stderr logs with W3C trace context and secret redaction |
 
 ### Supported Outputs
 
@@ -50,7 +49,6 @@ TOON or SARIF 2.1.0.
 API data        JSON, TOON
 Verdicts        SARIF 2.1.0 (lookup, zone, analysis task, dfi threats)
 Binary data     Archives, CSV feeds, STIX XML written as received
-Diagnostics     Text or JSON lines on stderr, optional rotated log file
 ```
 
 ---
@@ -214,9 +212,6 @@ Run `kltip COMMAND --help` for every option.
 |--------|-------------|
 | `-f, --output-format {json,toon,sarif}` | Output format (default `json`) |
 | `-o, --output <file>` | Write output to a file instead of stdout |
-| `-v, --verbose` | Debug logging on stderr (`-vv` for trace; global, before the command) |
-| `--log-format {text,json}` | Log format (global) |
-| `--log-file <file>` | Also write rotated JSON logs (global) |
 
 ### Output Formats
 
@@ -236,22 +231,6 @@ Run `kltip COMMAND --help` for every option.
   profiles hold intelligence rather than verdicts about your assets, so they have no SARIF output.
 
 Binary responses (archives, CSV feeds, STIX XML) are written as they are, whatever the format.
-
-### Logging
-
-Diagnostics go to stderr and never mix with results on stdout. They are quiet by default and
-structured on demand:
-
-```bash
-kltip -v zone ip 8.8.8.8                       # debug: one event per API call, with timing
-kltip --log-format json -v lookup hash <md5>   # JSON lines with trace_id/span_id
-kltip --log-file ~/kltip.log zone ip -i iocs   # also write rotated JSON logs
-```
-
-`KLTIP_LOG_LEVEL`, `KLTIP_LOG_FORMAT` and `KLTIP_LOG_FILE` set the defaults. Secrets are
-redacted by default. Every request carries a W3C `traceparent`, and an inherited `TRACEPARENT`
-is continued. See [docs/LOGGING.md](docs/LOGGING.md) for the event catalogue, configuration,
-correlation and how to query the logs.
 
 ---
 
