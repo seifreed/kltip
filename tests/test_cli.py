@@ -654,8 +654,8 @@ def test_other_stdout_errors_are_reported_without_redirecting(
     monkeypatch.setattr("kltip.cli.output._WINDOWS", False)
     stream = _failing_stdout(monkeypatch, errno.EINVAL)
     assert run_cli(recorder, "account", "licenses") == 1
-    with pytest.raises(BrokenPipeError):
-        os.write(stream.fileno(), b"x")  # still the closed pipe
+    with pytest.raises(OSError):  # still the closed pipe (EPIPE on POSIX, EINVAL on Windows)
+        os.write(stream.fileno(), b"x")
     _silence(stream)
 
 
