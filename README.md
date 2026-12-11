@@ -115,12 +115,8 @@ password = "your-password"
 cert_file = "~/certs/certificate.pem"
 ```
 
-When an API token is set, every request uses it. The certificate is used only when no token
-is configured.
-
-TAXII (`https://taxii.tip.kaspersky.com`) delivers the Threat Data Feeds subscription and may
-require its own access token. Set `taxii_token` if the API token is rejected with HTTP 401;
-otherwise TAXII requests use the API token.
+A configured API token takes precedence over the certificate. Set `taxii_token` only if TAXII
+rejects the API token.
 
 Protect the file with `chmod 600 ~/.kltip.toml`. Avoid `--api-key` on shared machines because
 other users can see process arguments.
@@ -154,16 +150,8 @@ kltip [--api-key KEY] [--config FILE] [--username USER --cert PEM [--key PEM]]
 ```
 
 ```bash
-export KL_TIP="your-token"
-
-# Single lookup, chosen sections
-kltip lookup hash e50cbdf74c1dfb6f60112d7641ceeb42 --sections Zone,DetectionsInfo,FileNames
-
 # Bulk zone lookup from a file (one indicator per line, '#' comments), 8 requests in parallel
 kltip zone domain -i domains.txt --concurrency 8 -f toon
-
-# SARIF for code scanning or SIEM ingestion
-kltip zone hash -i hashes.txt -f sarif -o tip.sarif
 
 # Upload a sample to Sandbox + Similarity, then fetch the verdict as SARIF
 kltip analysis submit-file sample.exe --technologies sandbox,similarity --exec-time 120
@@ -219,16 +207,8 @@ Run `kltip COMMAND --help` for every option.
   `{"type", "indicator", "result"}` objects.
 - **toon**: the same data in Token-Oriented Object Notation, which uses fewer tokens when fed to
   LLMs.
-- **sarif**: SARIF 2.1.0, available only where the API returns verdicts about a target:
-
-  | Command | SARIF result | Level |
-  |---|---|---|
-  | `lookup`, `zone` | One per indicator (logical location) with zone, detections, categories and APT links | Red: `error`; Orange and Yellow: `warning`; Grey: `note`; Green: `none` |
-  | `analysis task` | The analyzed file (physical location) or web address, with verdict and hashes | Same zone mapping |
-  | `dfi threats` | One per threat notification, with risk, state and recommendation | Critical and High: `error`; Medium: `warning`; Low: `note`; resolved or rejected: `none` |
-
-  Bulk lookup failures are recorded as `toolExecutionNotifications`. Feeds, reports and actor
-  profiles hold intelligence rather than verdicts about your assets, so they have no SARIF output.
+- **sarif**: SARIF 2.1.0 for commands that return verdicts: `lookup`, `zone`, `analysis task`
+  and `dfi threats`.
 
 Binary responses (archives, CSV feeds, STIX XML) are written as they are, whatever the format.
 
@@ -265,8 +245,6 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Asynchronous uploads take `bytes` or an async iterable of `bytes`.
-
 ### Services
 
 | Attribute | API |
@@ -280,24 +258,6 @@ Asynchronous uploads take `bytes` or an async iterable of `bytes`.
 | `account` | Agreements and service access |
 | `dfi` | Digital Footprint Intelligence |
 | `taxii` | TAXII 2.1 (`https://taxii.tip.kaspersky.com`) |
-
-JSON responses are returned as parsed objects, `text/plain` as `str`, and anything else as
-`bytes`. HTTP errors raise `kltip.APIError` (with `.status`); connection, TLS and timeout
-failures raise `kltip.NetworkError`, invalid settings raise `kltip.ConfigError`, and a successful
-response without the expected data raises `kltip.ResponseError`. Every exception derives from
-`kltip.KLTipError`. Use
-`kltip.decode_artifact` / `kltip.iter_artifacts` to decode the base64+gzip files embedded in
-reports, and `kltip.master_artifact` for master IOC/YARA responses. Decoding refuses
-artifacts that expand beyond 512 MiB, and extracted file names keep only safe characters. `kltip.lookup_finding`,
-`task_findings`, `dfi_findings` and `to_sarif` build SARIF 2.1.0 logs from verdicts.
-
-### API Coverage
-
-81 endpoints of the official specifications are implemented, and the test suite sends a
-request to each of them.
-
-`analysis.rescan_file` rescans the stored sample and does not upload the file again: the
-specification defines an empty body for that request.
 
 ---
 
@@ -327,28 +287,6 @@ python3.15 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ruff check . && black --check . && mypy && vulture && bandit -c pyproject.toml -r src && pip-audit --skip-editable && pytest
 ```
-
-`pytest` measures line and branch coverage and fails below 100%.
-`.github/workflows/ci.yml` runs every gate on Linux, Windows and macOS for each push to `main`
-and each pull request.
-
-### Releasing
-
-Releases are cut from tags. `.github/workflows/release.yml` runs the full CI matrix, checks that
-the tag matches `src/kltip/_version.py`, builds the distribution once, publishes it to PyPI with
-[Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC: no API token is stored)
-and creates a GitHub Release with the same files and generated notes.
-
-```bash
-# 1. bump __version__ in src/kltip/_version.py and commit it
-git tag -a v0.2.0 -m "kltip 0.2.0"
-git push origin v0.2.0
-```
-
-One-time setup on PyPI (before the first release): add a trusted publisher, or a *pending*
-publisher if the project does not exist yet, with owner `seifreed`, repository `kltip`,
-workflow `release.yml` and environment `pypi`. GitHub creates the `pypi` environment on the first
-run; protection rules (e.g. required reviewers) can be added to it in the repository settings.
 
 ---
 
